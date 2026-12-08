@@ -152,7 +152,7 @@ const acts={
  add:el=>{if(!S.sel.size)return;const i=+el.dataset.i;snap();const t=take();S.sets[i]=order(S.sets[i].concat(t));S.sets=S.sets.filter(s=>s.length);S.dirty=true;render()},
  back:()=>{if(![...S.sel].some(t=>S.placed.has(t)))return toast('Selecciona fichas que pusiste en este turno');snap();[...S.sel].filter(t=>S.placed.has(t)).forEach(t=>{S.sets.forEach(s=>{const k=s.indexOf(t);if(k>=0)s.splice(k,1)});S.hand.push(t);S.placed.delete(t)});S.sel.clear();S.sets=S.sets.filter(s=>s.length);render()},
  undo:()=>{const h=S.hist.pop();if(!h)return toast('No hay movimientos que deshacer');const o=JSON.parse(h);S.sets=o.s;S.hand=o.h;S.placed=new Set(o.p);S.sel.clear();S.dirty=S.hist.length>0;render()},reset:()=>{S.dirty=false;sync();render();toast('Mesa y atril restaurados como al empezar tu turno')},
- toggle:()=>db.doc('games/'+code).update({remote:G.remote===false}),sort:()=>{S.hand.sort((a,b)=>(P(a).c-P(b).c)||(P(a).n-P(b).n));render()}};
+ stop:async()=>{if(confirm('¿Terminar la partida para todos los jugadores?'))await db.doc('games/'+code).update({status:'ended'})},toggle:()=>db.doc('games/'+code).update({remote:G.remote===false}),sort:()=>{S.hand.sort((a,b)=>(P(a).c-P(b).c)||(P(a).n-P(b).n));render()}};
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-a],[data-t]');if(!el)return;
  if(el.dataset.t){if(!myTurn())return;const t=el.dataset.t;S.sel.has(t)?S.sel.delete(t):S.sel.add(t);render();return}
@@ -170,16 +170,16 @@ function render(){
   return app.innerHTML=`<div class="center"><div class="card"><p class="sub">Código de la partida</p><div class="big code">${code}</div>${pls()}
   ${host?`<p class="sub">Para la pantalla central abre en el televisor:<br><b>${esc(url)}</b></p><div class="row"><button class="alt" data-a="toggle">${G.remote===false?'Mesa solo en la TV':'Mesa visible en cada celular'} (cambiar)</button></div><div class="row"><a href="${esc(url)}" target="_blank"><button class="alt">Abrir pantalla central</button></a><button data-a="start" ${G.players.length<2?'disabled':''}>Empezar (${G.players.length}/4)</button></div>`:'<p class="sub">Esperando a que el anfitrión empiece…</p>'}
   <div class="row"><button class="alt" data-a="leave">Salir</button></div></div></div>`}
- if(G.status=='ended')return app.innerHTML=`<div class="center"><div class="card"><h1 class="logo">¡${esc(G.winner)} ganó!</h1><p class="sub">Atril vacío. Gran partida.</p><button data-a="leave">Volver al inicio</button></div></div>`;
+ if(G.status=='ended')return app.innerHTML=`<div class="center"><div class="card"><h1 class="logo">${G.winner?'¡'+esc(G.winner)+' ganó!':'Partida terminada'}</h1><p class="sub">${G.winner?'Atril vacío. Gran partida.':'El anfitrión cerró la partida.'}</p><button data-a="leave">Volver al inicio</button></div></div>`;
  const t=myTurn();
  app.innerHTML=`${pls()}<p class="turn">${t?'Es tu turno':'Turno de '+esc(G.players[G.turn].name)}</p>${G.remote!==false||t?tableHTML(t):'<div class="table"><p class="empty">La mesa se ve en la pantalla central. Aquí aparecerá cuando sea tu turno.</p></div>'}
  <div class="hand">${S.hand.map(tile).join('')||'<span class="empty">Sin fichas</span>'}</div>
  <div class="bar">${t?`<button data-a="newset">Nueva combinación</button><button class="alt" data-a="back">Devolver a mi atril</button><button class="alt" data-a="undo">Deshacer último movimiento</button><button class="alt" data-a="reset">Restaurar todo</button><button data-a="end">Terminar turno</button><button class="alt" data-a="draw" title="Sacar una ficha y pasar turno">Sacar ficha <b class="tile back" style="display:inline-grid;width:24px;height:32px;font-size:14px;vertical-align:middle">?</b></button>`:''}
- <button class="alt" data-a="sort">Ordenar atril</button><span class="sub" style="margin:0">Bolsa: ${G.poolN}</span></div>`}
+ <button class="alt" data-a="sort">Ordenar atril</button>${G.host==U.uid?'<button class="alt" data-a="stop">Terminar partida</button>':''}<span class="sub" style="margin:0">Bolsa: ${G.poolN}</span></div>`}
 function tvView(){
  if(!G)return app.innerHTML=`<div class="center"><h2>Conectando con la partida ${esc(code)}…</h2></div>`;
  if(G.status=='lobby')return app.innerHTML=`<div class="center tv"><div><p class="sub">Entra y escribe el código</p><div class="big code" style="font-size:12vw">${code}</div>${pls()}</div></div>`;
- if(G.status=='ended')return app.innerHTML=`<div class="center"><h1 class="logo">¡${esc(G.winner)} ganó!</h1></div>`;
+ if(G.status=='ended')return app.innerHTML=`<div class="center"><h1 class="logo">${G.winner?'¡'+esc(G.winner)+' ganó!':'Partida terminada'}</h1></div>`;
  const sets=G.table.map(x=>x.t);
  app.innerHTML=`<div class="tv">${pls()}<div class="table">${sets.length?sets.map(s=>`<div class="set">${s.map(t=>{const p=P(t);return`<b class="tile" style="color:${p.j?'#7c3aed':COL[p.c]}">${p.j?'★':p.n}</b>`}).join('')}</div>`).join(''):'<p class="empty">Mesa vacía</p>'}</div></div>`}
 
