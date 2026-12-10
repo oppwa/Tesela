@@ -39,12 +39,24 @@ background:linear-gradient(#fbf5e6,var(--ivory));box-shadow:0 3px 0 #b9a77c,0 5p
 .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
 .turn{font-weight:600;color:var(--gold)}
 .tv{max-width:none;padding:24px}
-.tv .tile{width:58px;height:78px;font-size:36px;border-radius:10px}
-.tv .table{min-height:70vh;gap:20px}
+.tvw{height:100vh;display:flex;flex-direction:column;padding:18px}
+.tv .tile{width:calc(58px*var(--k,1));height:calc(78px*var(--k,1));font-size:calc(36px*var(--k,1));border-radius:calc(10px*var(--k,1))}
+.tv .table{flex:1;min-height:0;overflow:hidden;gap:calc(20px*var(--k,1))}
+.tv .set{gap:calc(3px*var(--k,1));padding:calc(6px*var(--k,1))}
+.tv .num{font-size:calc(22px*var(--k,1))}
 .tv .pl{font-size:22px}
 .tv .pl img{width:44px;height:44px}
+.num{font:700 14px Outfit,sans-serif;background:var(--gold);color:#2a1d00;border-radius:10px;padding:2px 8px;margin-right:4px;align-self:flex-start}
+button.danger{background:#7a2230;color:#fff}
+.menu{margin-top:16px;padding:12px;border:1px dashed #b4465a;border-radius:14px;display:flex;gap:10px;flex-wrap:wrap}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;padding:12px 20px;border-radius:12px;display:none;z-index:9}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+select{font:inherit;padding:10px;border-radius:12px;border:1px solid #2f6a72;background:#0a2327;color:var(--ink)}
+.clk{font:700 20px Outfit,sans-serif;color:var(--gold)}
+.clk.low{color:#ff5a6e;animation:pulse 1s infinite}
+.tvclk{font-size:44px;text-align:center}
+@keyframes pulse{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){.clk.low{animation:none}}
 </style></head>
 <body><div id="app"></div><div id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -58,12 +70,18 @@ const auth=firebase.auth(),db=firebase.firestore(),app=document.getElementById('
 const COL=['#d6264f','#2563eb','#17935f','#e07b00'];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=t=>{const[c,n]=t.split('.');return{c:+c,n:+n,j:c=='4'}};
-let U=null,G=null,H=[],code=null,TV=false,u1,u2;
+let U=null,G=null,H=[],code=null,TV=false,u1,u2,wasMine=false,AC;
+document.addEventListener('click',()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}});
+const tm=(limit,pl)=>limit?{deadline:Date.now()+limit*1000+(pl&&pl.melded?0:30000)}:{};
+let acting=0,lastTick=0;
+function tick(){try{if(!AC)return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.frequency.value=520;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.12);o.start(t);o.stop(t+.12)}catch(e){}}
+function ping(){toast('¡Es tu turno!');try{navigator.vibrate&&navigator.vibrate([200,100,200,100,400]);if(!AC)return;[660,880,1100].forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+i*.18;o.frequency.value=f;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.start(t);o.stop(t+.3)})}catch(e){}}
 let S={sets:[],hand:[],sel:new Set(),placed:new Set(),dirty:false,hist:[]};
 const tile=t=>{const p=P(t);return`<b class="tile${S.sel.has(t)?' sel':''}" data-t="${t}" style="color:${p.j?'#7c3aed':COL[p.c]}">${p.j?'★':p.n}</b>`};
 const toast=m=>{const e=document.getElementById('toast');e.textContent=m;e.style.display='block';clearTimeout(toast.k);toast.k=setTimeout(()=>e.style.display='none',2800)};
 const myTurn=()=>G&&G.status=='playing'&&G.players[G.turn]&&G.players[G.turn].uid==(U&&U.uid);
-const me=()=>({uid:U.uid,name:U.displayName||'Jugador',photo:U.photoURL||'',melded:false,count:0});
+const alias=()=>{const e=document.getElementById('al');let v=e?e.value.trim():'';if(!v)try{v=localStorage.getItem('tesela-al-'+U.uid)||''}catch(x){}return (v||(U.displayName||'Jugador').split(' ')[0]).slice(0,16)};
+const me=()=>{const a=alias();try{localStorage.setItem('tesela-al-'+U.uid,a)}catch(x){}return{uid:U.uid,name:a,photo:U.photoURL||'',melded:false,count:0}};
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const deck=()=>{const d=[];for(let k=0;k<2;k++)for(let c=0;c<4;c++)for(let n=1;n<=13;n++)d.push(`${c}.${n}.${k}`);d.push('4.0.0','4.0.1');return shuffle(d)};
 
@@ -96,13 +114,13 @@ const sig=a=>[...a].sort().join('|');
 function watch(c){
  code=c;try{localStorage.setItem('tesela',c)}catch(e){}
  u1&&u1();u2&&u2();
- u1=db.doc('games/'+c).onSnapshot(s=>{if(!s.exists){G=null;toast('No existe esa partida');leave();return}G=s.data();sync();render()});
+ u1=db.doc('games/'+c).onSnapshot(s=>{if(!s.exists){G=null;toast('No existe esa partida');leave();return}G=s.data();const m=myTurn();if(m&&!wasMine)ping();wasMine=m;sync();render()});
  if(U&&!TV)u2=db.doc(`games/${c}/hands/${U.uid}`).onSnapshot(s=>{H=s.exists?s.data().t:[];sync();render()})}
-function leave(){u1&&u1();u2&&u2();code=null;G=null;try{localStorage.removeItem('tesela')}catch(e){}render()}
+function leave(){wasMine=false;u1&&u1();u2&&u2();code=null;G=null;try{localStorage.removeItem('tesela')}catch(e){}render()}
 function sync(){if(S.dirty&&myTurn())return;S.dirty=false;S.sets=(G?G.table:[]).map(x=>[...x.t]);S.hand=[...H];S.sel.clear();S.placed.clear();S.hist=[]}
 async function create(){
  const c=Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
- await db.doc('games/'+c).set({host:U.uid,status:'lobby',players:[me()],table:[],turn:0,poolN:0,remote:document.getElementById('rm').checked});watch(c)}
+ await db.doc('games/'+c).set({host:U.uid,status:'lobby',players:[me()],table:[],turn:0,poolN:0,remote:document.getElementById('rm').checked,limit:+document.getElementById('tl').value,paused:false});watch(c)}
 async function join(c){
  c=c.trim().toUpperCase();const r=db.doc('games/'+c);
  try{await db.runTransaction(async t=>{const s=await t.get(r);if(!s.exists)throw new Error('No existe esa partida');const g=s.data();
@@ -114,9 +132,10 @@ async function start(){
  const pool=deck(),b=db.batch();
  const pls=G.players.map(p=>{const t=pool.splice(0,14);b.set(db.doc(`games/${code}/hands/${p.uid}`),{t});return{...p,melded:false,count:14}});
  b.set(db.doc(`games/${code}/secret/pool`),{t:pool});
- b.update(db.doc('games/'+code),{status:'playing',turn:0,table:[],players:pls,poolN:pool.length});
+ b.update(db.doc('games/'+code),{status:'playing',turn:0,table:[],players:pls,poolN:pool.length,paused:false,...tm(G.limit,{melded:false})});
  await b.commit()}
 async function endTurn(){
+ if(G.paused)return toast('El anfitrión pausó el reloj');
  const i=G.players.findIndex(p=>p.uid==U.uid),sets=S.sets.filter(s=>s.length);
  if(!S.placed.size)return toast('Juega al menos una ficha o saca una de la bolsa');
  if(sets.some(s=>!chk(s)))return toast('Hay una combinación inválida en la mesa');
@@ -128,16 +147,18 @@ async function endTurn(){
  const pls=G.players.map((p,k)=>k==i?{...p,melded:true,count:S.hand.length}:p),win=S.hand.length==0;
  const b=db.batch();
  b.set(db.doc(`games/${code}/hands/${U.uid}`),{t:S.hand});
- b.update(db.doc('games/'+code),{table:sets.map(t=>({t})),players:pls,turn:(G.turn+1)%G.players.length,...(win?{status:'ended',winner:U.displayName||'Jugador'}:{})});
+ b.update(db.doc('games/'+code),{table:sets.map(t=>({t})),players:pls,turn:(G.turn+1)%G.players.length,...tm(G.limit,pls[(G.turn+1)%G.players.length]),...(win?{status:'ended',winner:G.players[i].name}:{})});
  S.dirty=false;await b.commit()}
-async function draw(){
- S.dirty=false;sync();
- const pr=db.doc(`games/${code}/secret/pool`),hr=db.doc(`games/${code}/hands/${U.uid}`);
+async function drawFor(uid,force){
+ const pr=db.doc(`games/${code}/secret/pool`),hr=db.doc(`games/${code}/hands/${uid}`),gr=db.doc('games/'+code),exp=G.deadline||0;
  await db.runTransaction(async t=>{
-  const[p,h]=await Promise.all([t.get(pr),t.get(hr)]),pool=p.data().t,hand=h.data().t,nt=pool.pop();
+  const[p,h,gs]=await Promise.all([t.get(pr),t.get(hr),t.get(gr)]),g=gs.data();
+  if(g.status!='playing'||g.players[g.turn].uid!=uid||(force&&g.deadline!==exp))return;
+  const pool=p.data().t,hand=h.data().t,nt=pool.pop();
   if(nt)hand.push(nt);
+  const nx=(g.turn+1)%g.players.length,pls=g.players.map(x=>x.uid==uid?{...x,count:hand.length}:x);
   t.set(pr,{t:pool});t.set(hr,{t:hand});
-  t.update(db.doc('games/'+code),{poolN:pool.length,turn:(G.turn+1)%G.players.length,players:G.players.map(x=>x.uid==U.uid?{...x,count:hand.length}:x)})})}
+  t.update(gr,{poolN:pool.length,turn:nx,players:pls,...tm(g.limit,pls[nx])})})}
 
 /* ---------- movimientos locales ---------- */
 function take(){ // saca las fichas seleccionadas de su lugar y las devuelve
@@ -147,42 +168,60 @@ function take(){ // saca las fichas seleccionadas de su lugar y las devuelve
 const acts={
  login:()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast('No se pudo iniciar sesión: '+e.code)),
  out:()=>{leave();auth.signOut()},
- create,join:()=>join(document.getElementById('cj').value),start,draw,leave,end:endTurn,
+ create,join:()=>join(document.getElementById('cj').value),start,draw:()=>{if(G.paused)return toast('El anfitrión pausó el reloj');S.dirty=false;sync();drawFor(U.uid)},leave,end:endTurn,
  newset:()=>{if(!S.sel.size)return toast('Toca primero las fichas que quieres agrupar');snap();S.sets.push(order(take()));S.sets=S.sets.filter(s=>s.length);S.dirty=true;render()},
  add:el=>{if(!S.sel.size)return;const i=+el.dataset.i;snap();const t=take();S.sets[i]=order(S.sets[i].concat(t));S.sets=S.sets.filter(s=>s.length);S.dirty=true;render()},
  back:()=>{if(![...S.sel].some(t=>S.placed.has(t)))return toast('Selecciona fichas que pusiste en este turno');snap();[...S.sel].filter(t=>S.placed.has(t)).forEach(t=>{S.sets.forEach(s=>{const k=s.indexOf(t);if(k>=0)s.splice(k,1)});S.hand.push(t);S.placed.delete(t)});S.sel.clear();S.sets=S.sets.filter(s=>s.length);render()},
  undo:()=>{const h=S.hist.pop();if(!h)return toast('No hay movimientos que deshacer');const o=JSON.parse(h);S.sets=o.s;S.hand=o.h;S.placed=new Set(o.p);S.sel.clear();S.dirty=S.hist.length>0;render()},reset:()=>{S.dirty=false;sync();render();toast('Mesa y atril restaurados como al empezar tu turno')},
- tvgo:()=>{const c=document.getElementById('tvc').value.trim().toUpperCase();if(c.length<5)return toast('Escribe el código de 5 letras');location.search='?tv='+c},stop:async()=>{if(confirm('¿Terminar la partida para todos los jugadores?'))await db.doc('games/'+code).update({status:'ended'})},toggle:()=>db.doc('games/'+code).update({remote:G.remote===false}),sort:()=>{S.hand.sort((a,b)=>(P(a).c-P(b).c)||(P(a).n-P(b).n));render()}};
+ tvgo:()=>{const c=document.getElementById('tvc').value.trim().toUpperCase();if(c.length<5)return toast('Escribe el código de 5 letras');location.search='?tv='+c},pause:async()=>{const r=db.doc('games/'+code);if(G.paused)await r.update({paused:false,deadline:Date.now()+G.left});else await r.update({paused:true,left:Math.max(0,G.deadline-Date.now())})},menu:()=>{S.menu=!S.menu;render()},stop:async()=>{if(confirm('¿Terminar la partida para todos los jugadores?'))await db.doc('games/'+code).update({status:'ended'})},toggle:()=>db.doc('games/'+code).update({remote:G.remote===false}),sort:()=>{S.hand.sort((a,b)=>(P(a).c-P(b).c)||(P(a).n-P(b).n));render()}};
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-a],[data-t]');if(!el)return;
  if(el.dataset.t){if(!myTurn())return;const t=el.dataset.t;S.sel.has(t)?S.sel.delete(t):S.sel.add(t);render();return}
- const f=acts[el.dataset.a];f&&f(el)});
+ const a=el.dataset.a;if(a!='menu')S.menu=false;const f=acts[a];f&&f(el)});
 
 /* ---------- vistas ---------- */
-const pls=()=>`<div class="pls">${G.players.map((p,i)=>`<div class="pl${G.status=='playing'&&i==G.turn?' on':''}"><img src="${esc(p.photo)}" alt=""> ${esc(p.name)} <span>${p.count}</span></div>`).join('')}</div>`;
+const pls=short=>`<div class="pls">${G.players.map((p,i)=>`<div class="pl${G.status=='playing'&&i==G.turn?' on':''}"><img src="${esc(p.photo)}" alt=""> ${esc(p.name)} <span>${p.count}</span></div>`).join('')}</div>`;
 const tableHTML=(act)=>`<div class="table">${S.sets.length?S.sets.map((s,i)=>`<div class="set">${s.map(tile).join('')}${act&&S.sel.size?`<button data-a="add" data-i="${i}" title="Añadir selección">+</button>`:''}</div>`).join(''):'<p class="empty">La mesa está vacía. Crea la primera combinación.</p>'}</div>`;
 function render(){
  if(TV)return tvView();
  if(!U)return app.innerHTML=`<div class="center"><div class="card"><h1 class="logo">TESE<i>L</i>A</h1><p class="sub">Combina, encaja y vacía tu atril antes que los demás.</p><button data-a="login">Entrar con Google</button><p class="sub" style="margin-top:22px">¿Es la pantalla de la TV?</p><div class="row"><input id="tvc" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="tvgo">Abrir pantalla central</button></div></div></div>`;
- if(!code||!G)return app.innerHTML=`<div class="center"><div class="card"><h2>Hola, ${esc(U.displayName||'jugador')}</h2><p class="sub">¿Cómo quieres jugar hoy?</p><label class="sub" style="display:block"><input type="checkbox" id="rm" checked style="width:auto;margin-right:8px">Mostrar la mesa en el celular de cada jugador (para jugar a distancia)</label><div class="row"><button data-a="create">Crear partida como anfitrión</button></div><p class="sub">o únete con el código de tu anfitrión</p><div class="row"><input id="cj" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="join">Unirme</button></div><p class="sub" style="margin-top:22px">¿Es la pantalla de la TV?</p><div class="row"><input id="tvc" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="tvgo">Abrir pantalla central</button></div><div class="row"><button class="alt" data-a="out">Cerrar sesión</button></div></div></div>`;
+ if(!code||!G)return app.innerHTML=`<div class="center"><div class="card"><h2>Hola, ${esc(U.displayName||'jugador')}</h2><p class="sub" style="margin-bottom:6px">Tu nombre en el juego (alias)</p><div class="row"><input id="al" maxlength="16" value="${esc(alias())}" autocomplete="off" style="text-transform:none;letter-spacing:normal;width:230px"></div><p class="sub">¿Cómo quieres jugar hoy?</p><label class="sub" style="display:block"><input type="checkbox" id="rm" checked style="width:auto;margin-right:8px">Mostrar la mesa en el celular de cada jugador (para jugar a distancia)</label><div class="row"><span class="sub" style="margin:0">Tiempo por turno:</span><select id="tl"><option value="0">Sin tiempo</option><option value="60">60 s</option><option value="90">90 s</option><option value="120">120 s</option></select></div><div class="row"><button data-a="create">Crear partida como anfitrión</button></div><p class="sub">o únete con el código de tu anfitrión</p><div class="row"><input id="cj" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="join">Unirme</button></div><p class="sub" style="margin-top:22px">¿Es la pantalla de la TV?</p><div class="row"><input id="tvc" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="tvgo">Abrir pantalla central</button></div><div class="row"><button class="alt" data-a="out">Cerrar sesión</button></div></div></div>`;
  if(G.status=='lobby'){
   const host=G.host==U.uid,url=location.origin+location.pathname+'?tv='+code;
-  return app.innerHTML=`<div class="center"><div class="card"><p class="sub">Código de la partida</p><div class="big code">${code}</div>${pls()}
+  return app.innerHTML=`<div class="center"><div class="card"><p class="sub">Código de la partida</p><div class="big code">${code}</div><p class="sub" style="margin:4px 0">${G.limit?'Tiempo por turno: '+G.limit+' s':'Sin límite de tiempo'}</p>${pls()}
   ${host?`<p class="sub">En la TV abre <b>${esc(location.origin+location.pathname)}</b> y escribe este código en «Abrir pantalla central».</p><div class="row"><button class="alt" data-a="toggle">${G.remote===false?'Mesa solo en la TV':'Mesa visible en cada celular'} (cambiar)</button></div><div class="row"><a href="${esc(url)}" target="_blank"><button class="alt">Abrir pantalla central</button></a><button data-a="start" ${G.players.length<2?'disabled':''}>Empezar (${G.players.length}/4)</button></div>`:'<p class="sub">Esperando a que el anfitrión empiece…</p>'}
   <div class="row"><button class="alt" data-a="leave">Salir</button></div></div></div>`}
  if(G.status=='ended')return app.innerHTML=`<div class="center"><div class="card"><h1 class="logo">${G.winner?'¡'+esc(G.winner)+' ganó!':'Partida terminada'}</h1><p class="sub">${G.winner?'Atril vacío. Gran partida.':'El anfitrión cerró la partida.'}</p><button data-a="leave">Volver al inicio</button></div></div>`;
- const t=myTurn();
- app.innerHTML=`${pls()}<p class="turn">${t?'Es tu turno':'Turno de '+esc(G.players[G.turn].name)}</p>${G.remote!==false||t?tableHTML(t):'<div class="table"><p class="empty">La mesa se ve en la pantalla central. Aquí aparecerá cuando sea tu turno.</p></div>'}
+ const t=myTurn(),host=G.host==U.uid,local=G.remote===false;
+ app.innerHTML=`${pls()}<p class="turn">${t?'Es tu turno':'Turno de '+esc(G.players[G.turn].name)}<span class="clk" id="clk" style="margin-left:14px"></span></p>${local&&!t?'<div class="table"><p class="empty">La mesa se ve en la pantalla central. Aquí aparecerá cuando sea tu turno.</p></div>':tableHTML(t)}
  <div class="hand">${S.hand.map(tile).join('')||'<span class="empty">Sin fichas</span>'}</div>
- <div class="bar">${t?`<button data-a="newset">Nueva combinación</button><button class="alt" data-a="back">Devolver a mi atril</button><button class="alt" data-a="undo">Deshacer último movimiento</button><button class="alt" data-a="reset">Restaurar todo</button><button data-a="end">Terminar turno</button><button class="alt" data-a="draw" title="Sacar una ficha y pasar turno">Sacar ficha <b class="tile back" style="display:inline-grid;width:24px;height:32px;font-size:14px;vertical-align:middle">?</b></button>`:''}
- <button class="alt" data-a="sort">Ordenar atril</button>${G.host==U.uid?'<button class="alt" data-a="stop">Terminar partida</button>':''}<span class="sub" style="margin:0">Bolsa: ${G.poolN}</span></div>`}
+ <div class="bar">${t?`<button data-a="newset">Nueva combinación</button><button class="alt" data-a="back">Devolver a mi atril</button><button data-a="end">Terminar turno</button><button class="alt" data-a="draw" title="Sacar una ficha y pasar turno">Sacar ficha <b class="tile back" style="display:inline-grid;width:24px;height:32px;font-size:14px;vertical-align:middle">?</b></button>`:''}
+ <button class="alt" data-a="sort">Ordenar atril</button><span class="sub" style="margin:0">Bolsa: ${G.poolN}</span>${t||host?'<button class="alt" data-a="menu" style="margin-left:auto">⋯ Más</button>':''}</div>
+ ${S.menu&&(t||host)?`<div class="menu">${t?'<button class="danger" data-a="undo">Deshacer último movimiento</button><button class="danger" data-a="reset">Restaurar todo</button>':''}${host&&G.limit?`<button class="alt" data-a="pause">${G.paused?'Reanudar reloj':'Pausar reloj'}</button>`:''}${host?'<button class="danger" data-a="stop">Terminar partida</button>':''}</div>`:''}`}
+function fit(){const w=document.querySelector('.tvw'),t=w&&w.querySelector('.table');if(!t)return;let k=1;w.style.setProperty('--k',k);while(t.scrollHeight>t.clientHeight+2&&k>.2){k=Math.round((k-.04)*100)/100;w.style.setProperty('--k',k)}}
+window.addEventListener('resize',()=>TV&&fit());
+document.fonts&&document.fonts.ready.then(()=>TV&&fit());
 function tvView(){
+ app.style.maxWidth='none';app.style.padding='0';
  if(!G)return app.innerHTML=`<div class="center"><h2>Conectando con la partida ${esc(code)}…</h2></div>`;
- if(G.status=='lobby')return app.innerHTML=`<div class="center tv"><div><p class="sub">Entra y escribe el código</p><div class="big code" style="font-size:12vw">${code}</div>${pls()}</div></div>`;
- if(G.status=='ended')return app.innerHTML=`<div class="center"><h1 class="logo">${G.winner?'¡'+esc(G.winner)+' ganó!':'Partida terminada'}</h1></div>`;
- const sets=G.table.map(x=>x.t);
- app.innerHTML=`<div class="tv">${pls()}<div class="table">${sets.length?sets.map(s=>`<div class="set">${s.map(t=>{const p=P(t);return`<b class="tile" style="color:${p.j?'#7c3aed':COL[p.c]}">${p.j?'★':p.n}</b>`}).join('')}</div>`).join(''):'<p class="empty">Mesa vacía</p>'}</div></div>`}
+ if(G.status=='lobby')return app.innerHTML=`<div class="center tv"><div><p class="sub">Entra y escribe el código</p><div class="big code" style="font-size:12vw">${code}</div>${pls(1)}</div></div>`;
+ const sets=G.table.map(x=>x.t),ended=G.status=='ended',nm=n=>esc(String(n));
+ const head=ended?`<h1 class="logo" style="font-size:clamp(30px,5vw,60px);text-align:center;margin-bottom:8px">${G.winner?'¡'+nm(G.winner)+' ganó!':'Partida terminada'}</h1>`:'';
+ app.innerHTML=`<div class="tv tvw">${head}${!ended&&G.limit?'<div class="clk tvclk" id="clk"></div>':''}${pls(1)}<div class="table">${sets.length?sets.map((s,i)=>`<div class="set">${s.map(t=>{const p=P(t);return`<b class="tile" style="color:${p.j?'#7c3aed':COL[p.c]}">${p.j?'★':p.n}</b>`}).join('')}</div>`).join(''):'<p class="empty">Mesa vacía</p>'}</div></div>`;
+ fit()}
 
+/* ---------- reloj ---------- */
+setInterval(()=>{
+ if(!G||G.status!='playing'||!G.limit)return;
+ const ms=G.paused?G.left:G.deadline-Date.now(),sec=Math.max(0,Math.ceil(ms/1000)),el=document.getElementById('clk');
+ if(el){el.textContent=(G.paused?'⏸ ':'⏱ ')+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');el.classList.toggle('low',sec<=10)}
+ if(G.paused||!U||TV)return;
+ const cur=G.players[G.turn];
+ if(ms>0&&sec<=5&&cur.uid==U.uid&&sec!==lastTick){lastTick=sec;tick()}
+ if(ms<=0&&!acting){
+  if(cur.uid==U.uid){acting=1;S.dirty=false;sync();drawFor(U.uid,1).catch(()=>{}).finally(()=>acting=0)}
+  else if(G.host==U.uid&&ms<-4000){acting=1;drawFor(cur.uid,1).catch(()=>{}).finally(()=>acting=0)}}
+},250);
 /* ---------- arranque ---------- */
 const q=new URLSearchParams(location.search).get('tv');
 if(q){TV=true;watch(q.toUpperCase());render()}
