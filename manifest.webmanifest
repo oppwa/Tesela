@@ -1,0 +1,14 @@
+{
+  "name": "TESELA",
+  "short_name": "Tesela",
+  "description": "Juego de fichas multijugador: combina, encaja y vacía tu atril.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c2a2e",
+  "theme_color": "#0c2a2e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
