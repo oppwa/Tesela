@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#0c2a2e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <title>TESELA · Fichas, combinaciones y mesa compartida</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -62,25 +63,55 @@ button.ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:
 button.ok{background:#22a06b;color:#fff}
 button.drawb{background:repeating-linear-gradient(45deg,#3b2a77,#3b2a77 6px,#4d3a98 6px,#4d3a98 12px);color:var(--gold)}
 @media (max-width:600px){#app{padding:8px}.pl{padding:3px 8px 3px 3px;font-size:13px}.pl img{width:22px;height:22px}.hand{padding:8px;min-height:64px;margin-top:8px}.table{min-height:110px;padding:8px}.tile{width:34px;height:46px;font-size:21px}.turn{font-size:15px}}
+
+.home{min-height:92vh;display:grid;grid-template-columns:1.05fr 1fr;gap:36px;align-items:center;max-width:1000px;margin:0 auto}
+.brand{text-align:left}
+.brand .logo{font-size:clamp(56px,9vw,110px)}
+.deco{display:flex;gap:8px;margin:22px 0;flex-wrap:wrap}
+.deco .tile{cursor:default}
+.panel{display:grid;gap:12px}
+.box{background:#0f3338cc;border:1px solid #2b6068;border-radius:18px;padding:14px 18px}
+.box h3{font:700 18px Fraunces,serif;margin-bottom:8px;color:var(--ivory)}
+.box .row{justify-content:flex-start;margin:8px 0}
+.box .sub{margin:0 0 6px}
+.who{display:flex;align-items:center;gap:10px}
+.who img{width:38px;height:38px;border-radius:50%;background:#2f6a72}
+@media (max-width:639px) and (orientation:portrait){.home{grid-template-columns:1fr;gap:6px;min-height:auto;padding:6px 0}.brand{text-align:center}.brand .logo{font-size:52px}.deco{justify-content:center;margin:10px 0}.who{justify-content:center}}
+@media (max-height:480px){.home{min-height:auto;align-items:start;gap:20px}.brand .logo{font-size:44px}.deco{display:none}.brand .sub{margin:6px 0 10px}}
+
+.ov{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:20;padding:14px}
+.ov li{margin:6px 0 6px 18px}
+.new{animation:pop .4s ease-out}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.new{animation:none}}
 </style></head>
 <body><div id="app"></div><div id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 // 1) PEGA AQUÍ la configuración de tu proyecto Firebase (Configuración del proyecto → Tus apps → Web)
 const FB={apiKey:"AIzaSyCfPGhVl4ZXTYVBnSA_yj2mQ9nOK9AxZcc",authDomain:"tesela-cbc3a.firebaseapp.com",projectId:"tesela-cbc3a",storageBucket:"tesela-cbc3a.firebasestorage.app",messagingSenderId:"523028706519",appId:"1:523028706519:web:66ba13c0df489ac1c2ac92"};
 firebase.initializeApp(FB);
 const auth=firebase.auth(),db=firebase.firestore(),app=document.getElementById('app');
-const COL=['#d6264f','#2563eb','#17935f','#e07b00'];
+const COL=['#d6264f','#2563eb','#17935f','#252b36'];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=t=>{const[c,n]=t.split('.');return{c:+c,n:+n,j:c=='4'}};
 let U=null,G=null,H=[],code=null,TV=false,u1,u2,wasMine=false,AC;
 document.addEventListener('click',()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}});
-const IC={add:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',down:'<svg viewBox="0 0 24 24"><path d="M12 4v10M7 10l5 5 5-5M5 20h14"/></svg>',ok:'<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>',sort:'<svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg>',undo:'<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>',reset:'<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-3-6.2"/><path d="M20 4v5h-5"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>',play:'<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',stop:'<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>'};
+const IC={help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17v.01"/></svg>',out:'<svg viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg>',add:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',down:'<svg viewBox="0 0 24 24"><path d="M12 4v10M7 10l5 5 5-5M5 20h14"/></svg>',ok:'<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>',sort:'<svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg>',undo:'<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>',reset:'<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-3-6.2"/><path d="M20 4v5h-5"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>',play:'<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',stop:'<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>'};
 const ib=(a,t,svg,c)=>`<button class="ic ${c||''}" data-a="${a}" title="${t}" aria-label="${t}">${svg}</button>`;
-const tm=(limit,pl)=>limit?{deadline:Date.now()+limit*1000+(pl&&pl.melded?0:30000)}:{};
-let acting=0,lastTick=0;
+const deco=()=>`<div class="deco">${['0.7','1.7','2.7','3.7','4.0'].map((t,i)=>{const p=P(t);return`<b class="tile" style="color:${p.j?'#7c3aed':COL[p.c]};transform:rotate(${(i-2)*4}deg)">${p.j?'★':p.n}</b>`}).join('')}</div>`;
+const brand=extra=>`<div class="brand"><h1 class="logo">TESE<i>L</i>A</h1><p class="sub">Combina, encaja y vacía tu atril antes que los demás.</p>${deco()}${extra||''}</div>`;
+const tvbox=`<div class="box"><h3>¿Es la pantalla de la TV?</h3><div class="row"><input id="tvc" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="tvgo">Abrir pantalla central</button></div></div>`;
+let OFF=0;const now=()=>Date.now()+OFF;
+async function clockSync(){try{const t0=Date.now(),r=await fetch(location.pathname,{method:'HEAD',cache:'no-store'}),d=r.headers.get('Date');if(d)OFF=new Date(d).getTime()+500-(t0+Date.now())/2}catch(e){}}
+clockSync();setInterval(clockSync,300000);
+const qr=(u,w)=>{try{const q=qrcode(0,'M');q.addData(u);q.make();return`<div style="background:#fff;padding:10px;border-radius:14px;display:inline-block;margin:10px 0"><img src="${q.createDataURL(6,0)}" style="width:${w}px;height:${w}px;image-rendering:pixelated" alt="QR para unirse"></div>`}catch(e){return''}};
+function fanfare(){try{if(!AC)return;[523,659,784,1047,1319].forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+i*.16;o.frequency.value=f;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.4);o.start(t);o.stop(t+.4)})}catch(e){}}
+const tm=limit=>limit?{deadline:now()+limit*1000}:{};
+let acting=0,lastTick=0,TS=new Set();
 function tick(){try{if(!AC)return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.frequency.value=520;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.12);o.start(t);o.stop(t+.12)}catch(e){}}
 function ping(){toast('¡Es tu turno!');try{navigator.vibrate&&navigator.vibrate([200,100,200,100,400]);if(!AC)return;[660,880,1100].forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+i*.18;o.frequency.value=f;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.start(t);o.stop(t+.3)})}catch(e){}}
 let S={sets:[],hand:[],sel:new Set(),placed:new Set(),dirty:false,hist:[]};
@@ -121,7 +152,7 @@ const sig=a=>[...a].sort().join('|');
 function watch(c){
  code=c;try{localStorage.setItem('tesela',c)}catch(e){}
  u1&&u1();u2&&u2();
- u1=db.doc('games/'+c).onSnapshot(s=>{if(!s.exists){G=null;toast('No existe esa partida');leave();return}G=s.data();const m=myTurn();if(m&&!wasMine)ping();wasMine=m;sync();render()});
+ u1=db.doc('games/'+c).onSnapshot(s=>{if(!s.exists){G=null;toast('No existe esa partida');leave();return}const ps=G&&G.status;G=s.data();if(U&&!TV&&!G.players.some(p=>p.uid==U.uid)){toast('Ya no estás en esa partida');leave();return}const m=myTurn();if(m&&!wasMine)ping();wasMine=m;if(ps=='playing'&&G.status=='ended'&&G.winner)fanfare();sync();render()});
  if(U&&!TV)u2=db.doc(`games/${c}/hands/${U.uid}`).onSnapshot(s=>{H=s.exists?s.data().t:[];sync();render()})}
 function leave(){wasMine=false;u1&&u1();u2&&u2();code=null;G=null;try{localStorage.removeItem('tesela')}catch(e){}render()}
 function sync(){if(S.dirty&&myTurn())return;S.dirty=false;S.sets=(G?G.table:[]).map(x=>[...x.t]);S.hand=[...H];S.sel.clear();S.placed.clear();S.hist=[]}
@@ -180,7 +211,11 @@ const acts={
  add:el=>{if(!S.sel.size)return;const i=+el.dataset.i;snap();const t=take();S.sets[i]=order(S.sets[i].concat(t));S.sets=S.sets.filter(s=>s.length);S.dirty=true;render()},
  back:()=>{if(![...S.sel].some(t=>S.placed.has(t)))return toast('Selecciona fichas que pusiste en este turno');snap();[...S.sel].filter(t=>S.placed.has(t)).forEach(t=>{S.sets.forEach(s=>{const k=s.indexOf(t);if(k>=0)s.splice(k,1)});S.hand.push(t);S.placed.delete(t)});S.sel.clear();S.sets=S.sets.filter(s=>s.length);render()},
  undo:()=>{const h=S.hist.pop();if(!h)return toast('No hay movimientos que deshacer');const o=JSON.parse(h);S.sets=o.s;S.hand=o.h;S.placed=new Set(o.p);S.sel.clear();S.dirty=S.hist.length>0;render()},reset:()=>{S.dirty=false;sync();render();toast('Mesa y atril restaurados como al empezar tu turno')},
- tvgo:()=>{const c=document.getElementById('tvc').value.trim().toUpperCase();if(c.length<5)return toast('Escribe el código de 5 letras');location.search='?tv='+c},pause:async()=>{const r=db.doc('games/'+code);if(G.paused)await r.update({paused:false,deadline:Date.now()+G.left});else await r.update({paused:true,left:Math.max(0,G.deadline-Date.now())})},menu:()=>{S.menu=!S.menu;render()},stop:async()=>{if(confirm('¿Terminar la partida para todos los jugadores?'))await db.doc('games/'+code).update({status:'ended'})},toggle:()=>db.doc('games/'+code).update({remote:G.remote===false}),sort:()=>{S.hand.sort((a,b)=>(P(a).c-P(b).c)||(P(a).n-P(b).n));render()}};
+ tvgo:()=>{const c=document.getElementById('tvc').value.trim().toUpperCase();if(c.length<5)return toast('Escribe el código de 5 letras');location.search='?tv='+c},pause:async()=>{const r=db.doc('games/'+code);if(G.paused)await r.update({paused:false,deadline:now()+G.left});else await r.update({paused:true,left:Math.max(0,G.deadline-now())})},tvexit:()=>{try{localStorage.removeItem('tesela')}catch(e){}location.href=location.pathname},
+ rematch:()=>db.doc('games/'+code).update({status:'lobby',table:[],turn:0,poolN:0,paused:false,winner:firebase.firestore.FieldValue.delete(),deadline:firebase.firestore.FieldValue.delete(),players:G.players.map(p=>({...p,melded:false,count:0}))}),
+ help:()=>{if(document.getElementById('hp'))return;const d=document.createElement('div');d.id='hp';d.className='ov';d.innerHTML='<div class="card" style="max-width:540px;text-align:left;max-height:88vh;overflow:auto"><h2>Cómo jugar</h2><ul><li><b>Objetivo:</b> quedarte sin fichas en tu atril antes que los demás.</li><li><b>Grupo:</b> 3 o 4 fichas con el mismo número y colores distintos.</li><li><b>Escalera:</b> 3 o más fichas del mismo color y números seguidos (1-2-3).</li><li><b>Comodín ★:</b> reemplaza cualquier ficha.</li><li><b>Primera jugada:</b> tus combinaciones nuevas deben sumar 30 puntos o más, sin tocar las de la mesa.</li><li>Después puedes añadir fichas a la mesa y reordenarla, siempre que todo quede válido.</li><li>Si no puedes o no quieres jugar, saca una ficha (?) y pasa el turno.</li><li><b>Iconos:</b> + nueva combinación · ↓ devolver al atril · ✓ terminar turno · ? sacar ficha · ≡ ordenar · ⋯ más opciones.</li></ul><div class="row"><button data-a="helpx">Entendido</button></div></div>';document.body.appendChild(d)},
+ helpx:()=>{const d=document.getElementById('hp');d&&d.remove()},
+ menu:()=>{S.menu=!S.menu;render()},stop:async()=>{if(confirm('¿Terminar la partida para todos los jugadores?'))await db.doc('games/'+code).update({status:'ended'})},toggle:()=>db.doc('games/'+code).update({remote:G.remote===false}),sort:()=>{S.hand.sort((a,b)=>(P(a).c-P(b).c)||(P(a).n-P(b).n));render()}};
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-a],[data-t]');if(!el)return;
  if(el.dataset.t){if(!myTurn())return;const t=el.dataset.t;S.sel.has(t)?S.sel.delete(t):S.sel.add(t);render();return}
@@ -191,18 +226,22 @@ const pls=short=>`<div class="pls">${G.players.map((p,i)=>`<div class="pl${G.sta
 const tableHTML=(act)=>`<div class="table">${S.sets.length?S.sets.map((s,i)=>`<div class="set">${s.map(tile).join('')}${act&&S.sel.size?`<button data-a="add" data-i="${i}" title="Añadir selección">+</button>`:''}</div>`).join(''):'<p class="empty">La mesa está vacía. Crea la primera combinación.</p>'}</div>`;
 function render(){
  if(TV)return tvView();
- if(!U)return app.innerHTML=`<div class="center"><div class="card"><h1 class="logo">TESE<i>L</i>A</h1><p class="sub">Combina, encaja y vacía tu atril antes que los demás.</p><button data-a="login">Entrar con Google</button><p class="sub" style="margin-top:22px">¿Es la pantalla de la TV?</p><div class="row"><input id="tvc" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="tvgo">Abrir pantalla central</button></div></div></div>`;
- if(!code||!G)return app.innerHTML=`<div class="center"><div class="card"><h2>Hola, ${esc(U.displayName||'jugador')}</h2><p class="sub" style="margin-bottom:6px">Tu nombre en el juego (alias)</p><div class="row"><input id="al" maxlength="16" value="${esc(alias())}" autocomplete="off" style="text-transform:none;letter-spacing:normal;width:230px"></div><p class="sub">¿Cómo quieres jugar hoy?</p><label class="sub" style="display:block"><input type="checkbox" id="rm" checked style="width:auto;margin-right:8px">Mostrar la mesa en el celular de cada jugador (para jugar a distancia)</label><div class="row"><span class="sub" style="margin:0">Tiempo por turno:</span><select id="tl"><option value="0">Sin tiempo</option><option value="60">60 s</option><option value="90">90 s</option><option value="120">120 s</option></select></div><div class="row"><button data-a="create">Crear partida como anfitrión</button></div><p class="sub">o únete con el código de tu anfitrión</p><div class="row"><input id="cj" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="join">Unirme</button></div><p class="sub" style="margin-top:22px">¿Es la pantalla de la TV?</p><div class="row"><input id="tvc" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="tvgo">Abrir pantalla central</button></div><div class="row"><button class="alt" data-a="out">Cerrar sesión</button></div></div></div>`;
+ if(!U)return app.innerHTML=`<div class="home">${brand(ib('help','Cómo jugar',IC.help,'alt'))}<div class="panel"><div class="box"><h3>Empieza a jugar</h3><p class="sub">Entra con tu cuenta de Google para crear o unirte a una partida.</p><div class="row"><button data-a="login">Entrar con Google</button></div></div>${tvbox}</div></div>`;
+ if(!code||!G)return app.innerHTML=`<div class="home">${brand(`<div class="who"><img src="${esc(U.photoURL||'')}" alt=""><span>${esc(U.displayName||'')}</span><button class="ic alt" data-a="out" title="Cerrar sesión" aria-label="Cerrar sesión">${IC.out}</button>${ib('help','Cómo jugar',IC.help,'alt')}</div>`)}<div class="panel">
+ <div class="box"><h3>Tu alias</h3><div class="row"><input id="al" maxlength="16" value="${esc(alias())}" autocomplete="off" style="text-transform:none;letter-spacing:normal;width:100%"></div></div>
+ <div class="box"><h3>Crear partida</h3><label class="sub" style="display:block"><input type="checkbox" id="rm" checked style="width:auto;margin-right:8px">Mostrar la mesa en el celular de cada jugador (para jugar a distancia)</label><div class="row"><span class="sub" style="margin:0">Tiempo por turno:</span><select id="tl"><option value="0">Sin tiempo</option><option value="60">60 s</option><option value="90">90 s</option><option value="120">120 s</option></select></div><div class="row"><button data-a="create">Crear como anfitrión</button></div></div>
+ <div class="box"><h3>Unirme con un código</h3><div class="row"><input id="cj" maxlength="5" placeholder="CÓDIGO" autocomplete="off"><button class="alt" data-a="join">Unirme</button></div></div>
+ ${tvbox}</div></div>`;
  if(G.status=='lobby'){
   const host=G.host==U.uid,url=location.origin+location.pathname+'?tv='+code;
   return app.innerHTML=`<div class="center"><div class="card"><p class="sub">Código de la partida</p><div class="big code">${code}</div><p class="sub" style="margin:4px 0">${G.limit?'Tiempo por turno: '+G.limit+' s':'Sin límite de tiempo'}</p>${pls()}
   ${host?`<p class="sub">En la TV abre <b>${esc(location.origin+location.pathname)}</b> y escribe este código en «Abrir pantalla central».</p><div class="row"><button class="alt" data-a="toggle">${G.remote===false?'Mesa solo en la TV':'Mesa visible en cada celular'} (cambiar)</button></div><div class="row"><a href="${esc(url)}" target="_blank"><button class="alt">Abrir pantalla central</button></a><button data-a="start" ${G.players.length<2?'disabled':''}>Empezar (${G.players.length}/4)</button></div>`:'<p class="sub">Esperando a que el anfitrión empiece…</p>'}
   <div class="row"><button class="alt" data-a="leave">Salir</button></div></div></div>`}
- if(G.status=='ended')return app.innerHTML=`<div class="center"><div class="card"><h1 class="logo">${G.winner?'¡'+esc(G.winner)+' ganó!':'Partida terminada'}</h1><p class="sub">${G.winner?'Atril vacío. Gran partida.':'El anfitrión cerró la partida.'}</p><button data-a="leave">Volver al inicio</button></div></div>`;
+ if(G.status=='ended')return app.innerHTML=`<div class="center"><div class="card"><h1 class="logo">${G.winner?'¡'+esc(G.winner)+' ganó!':'Partida terminada'}</h1><p class="sub">${G.winner?'Atril vacío. Gran partida.':'El anfitrión cerró la partida.'}</p>${G.host==U.uid?'<button data-a="rematch">Revancha</button> ':''}<button class="alt" data-a="leave">Volver al inicio</button></div></div>`;
  const t=myTurn(),host=G.host==U.uid,local=G.remote===false;
  app.innerHTML=`${pls()}<p class="turn">${t?'Es tu turno':'Turno de '+esc(G.players[G.turn].name)}<span class="clk" id="clk" style="margin-left:14px"></span><span class="sub" style="margin:0 0 0 14px;font-size:14px">Bolsa: ${G.poolN}</span></p>${local&&!t?'<div class="table"><p class="empty">La mesa se ve en la pantalla central. Aquí aparecerá cuando sea tu turno.</p></div>':tableHTML(t)}
  <div class="hand">${S.hand.map(tile).join('')||'<span class="empty">Sin fichas</span>'}</div>
- ${S.menu&&(t||host)?`<div class="menu"><p class="sub" style="width:100%;margin:0;font-size:13px">Iconos: + nueva combinación · ↓ devolver al atril · ✓ terminar turno · ? sacar ficha y pasar · ≡ ordenar atril · ↶ deshacer último movimiento · ⟲ restaurar todo · ⏸ pausar reloj · ■ terminar partida</p>${t?ib('undo','Deshacer último movimiento',IC.undo,'danger')+ib('reset','Restaurar todo',IC.reset,'danger'):''}${host&&G.limit?ib('pause',G.paused?'Reanudar reloj':'Pausar reloj',G.paused?IC.play:IC.pause,'alt'):''}${host?ib('stop','Terminar partida',IC.stop,'danger'):''}</div>`:''}
+ ${S.menu&&(t||host)?`<div class="menu"><p class="sub" style="width:100%;margin:0;font-size:13px">Iconos: + nueva combinación · ↓ devolver al atril · ✓ terminar turno · ? sacar ficha y pasar · ≡ ordenar atril · ↶ deshacer último movimiento · ⟲ restaurar todo · ⏸ pausar reloj · ■ terminar partida</p>${ib('help','Cómo jugar',IC.help,'alt')}${t?ib('undo','Deshacer último movimiento',IC.undo,'danger')+ib('reset','Restaurar todo',IC.reset,'danger'):''}${host&&G.limit?ib('pause',G.paused?'Reanudar reloj':'Pausar reloj',G.paused?IC.play:IC.pause,'alt'):''}${host?ib('stop','Terminar partida',IC.stop,'danger'):''}</div>`:''}
  <div class="bar">${t?`${ib('newset','Nueva combinación',IC.add)}${ib('back','Devolver a mi atril',IC.down,'alt')}${ib('end','Terminar turno',IC.ok,'ok')}<button class="ic drawb" data-a="draw" title="Sacar ficha y pasar turno" aria-label="Sacar ficha y pasar turno">?</button>`:''}${ib('sort','Ordenar atril',IC.sort,'alt')}${t||host?`<button class="ic alt" data-a="menu" title="Más opciones" aria-label="Más opciones" style="margin-left:auto">${IC.more}</button>`:''}</div>`}
 function fit(){const w=document.querySelector('.tvw'),t=w&&w.querySelector('.table');if(!t)return;let k=1;w.style.setProperty('--k',k);while(t.scrollHeight>t.clientHeight+2&&k>.2){k=Math.round((k-.04)*100)/100;w.style.setProperty('--k',k)}}
 window.addEventListener('resize',()=>TV&&fit());
@@ -210,16 +249,16 @@ document.fonts&&document.fonts.ready.then(()=>TV&&fit());
 function tvView(){
  app.style.maxWidth='none';app.style.padding='0';
  if(!G)return app.innerHTML=`<div class="center"><h2>Conectando con la partida ${esc(code)}…</h2></div>`;
- if(G.status=='lobby')return app.innerHTML=`<div class="center tv"><div><p class="sub">Entra y escribe el código</p><div class="big code" style="font-size:12vw">${code}</div>${pls(1)}</div></div>`;
+ if(G.status=='lobby')return app.innerHTML=`<div class="center tv"><div><p class="sub">Escanea el QR o escribe el código</p><div class="big code" style="font-size:12vw">${code}</div>${qr(location.origin+location.pathname+'?join='+code,220)}${pls(1)}<div class="row"><button class="alt" data-a="tvexit">Salir</button></div></div></div>`;
  const sets=G.table.map(x=>x.t),ended=G.status=='ended',nm=n=>esc(String(n));
- const head=ended?`<h1 class="logo" style="font-size:clamp(30px,5vw,60px);text-align:center;margin-bottom:8px">${G.winner?'¡'+nm(G.winner)+' ganó!':'Partida terminada'}</h1>`:'';
- app.innerHTML=`<div class="tv tvw">${head}${!ended&&G.limit?'<div class="clk tvclk" id="clk"></div>':''}${pls(1)}<div class="table">${sets.length?sets.map((s,i)=>`<div class="set">${s.map(t=>{const p=P(t);return`<b class="tile" style="color:${p.j?'#7c3aed':COL[p.c]}">${p.j?'★':p.n}</b>`}).join('')}</div>`).join(''):'<p class="empty">Mesa vacía</p>'}</div></div>`;
- fit()}
+ const head=ended?`<h1 class="logo" style="font-size:clamp(30px,5vw,60px);text-align:center;margin-bottom:8px">${G.winner?'¡'+nm(G.winner)+' ganó!':'Partida terminada'}</h1><div class="row" style="margin:0 0 6px"><button data-a="tvexit">Volver al inicio</button></div>`:'';
+ app.innerHTML=`<div class="tv tvw">${head}${!ended&&G.limit?'<div class="clk tvclk" id="clk"></div>':''}${pls(1)}<div class="table">${sets.length?sets.map((s,i)=>`<div class="set${TS.has(sig(s))?'':' new'}">${s.map(t=>{const p=P(t);return`<b class="tile" style="color:${p.j?'#7c3aed':COL[p.c]}">${p.j?'★':p.n}</b>`}).join('')}</div>`).join(''):'<p class="empty">Mesa vacía</p>'}</div></div>`;
+ fit();TS=new Set(sets.map(sig))}
 
 /* ---------- reloj ---------- */
 setInterval(()=>{
  if(!G||G.status!='playing'||!G.limit)return;
- const ms=G.paused?G.left:G.deadline-Date.now(),sec=Math.max(0,Math.ceil(ms/1000)),el=document.getElementById('clk');
+ const ms=G.paused?G.left:G.deadline-now(),sec=Math.max(0,Math.ceil(ms/1000)),el=document.getElementById('clk');
  if(el){el.textContent=(G.paused?'⏸ ':'⏱ ')+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');el.classList.toggle('low',sec<=10)}
  if(G.paused||!U||TV)return;
  const cur=G.players[G.turn];
@@ -231,5 +270,5 @@ setInterval(()=>{
 /* ---------- arranque ---------- */
 const q=new URLSearchParams(location.search).get('tv');
 if(q){TV=true;watch(q.toUpperCase());render()}
-else auth.onAuthStateChanged(u=>{U=u;if(u){let c=null;try{c=localStorage.getItem('tesela')}catch(e){}if(c&&!code)watch(c)}render()});
+else auth.onAuthStateChanged(u=>{U=u;if(u&&!code){const j=new URLSearchParams(location.search).get('join');let c=null;try{c=localStorage.getItem('tesela')}catch(e){}if(j){history.replaceState(null,'',location.pathname);join(j)}else if(c){watch(c);toast('Volviendo a tu partida…')}}render()});
 </script></body></html>
